@@ -1,6 +1,5 @@
-/* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useEffect, useContext } from "react";
-import * as data from "../utils/data.js";
+import { loginRequest, updateUserRequest } from "../api/users";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import rtlPlugin from "stylis-plugin-rtl";
 import { CacheProvider } from "@emotion/react";
@@ -37,32 +36,35 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = (email, password) => {
-    const allUsers = [...data.doctors, ...data.patients, ...data.admins];
-
-    const foundUser = allUsers.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase(),
-    );
-
-    if (!foundUser) {
-      throw new Error(
+  /** تسجيل الدخول عن طريق الـ API (async). بيرمي Error برسالة جاهزة للعرض */
+  const login = async (email, password) => {
+    const messages = {
+      INVALID_EMAIL:
         language === "ar" ? "البريد الإلكتروني غير صحيح" : "Invalid email",
-      );
-    }
-
-    const isPasswordValid = foundUser.password
-      ? foundUser.password === password
-      : true;
-
-    if (!isPasswordValid) {
-      throw new Error(
+      INVALID_PASSWORD:
         language === "ar" ? "كلمة المرور غير صحيحة" : "Invalid password",
+      BLOCKED:
+        language === "ar"
+          ? "هذا الحساب موقوف، تواصل مع الإدارة"
+          : "This account is blocked. Please contact the administration.",
+    };
+
+    try {
+      const foundUser = await loginRequest(email, password);
+      if (foundUser.blocked) throw new Error("BLOCKED");
+
+      localStorage.setItem("user", JSON.stringify(foundUser));
+      setUser(foundUser);
+      return foundUser;
+    } catch (err) {
+      throw new Error(
+        messages[err.message] ||
+          err.userMessage ||
+          (language === "ar"
+            ? "حدث خطأ، حاول مرة أخرى"
+            : "Something went wrong. Please try again."),
       );
     }
-
-    localStorage.setItem("user", JSON.stringify(foundUser));
-    setUser(foundUser);
-    return foundUser;
   };
 
   const logout = () => {
@@ -70,10 +72,16 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
+  /** بيحدّث المستخدم محلياً، وبيحفظ التعديل في الـ API (best-effort) */
   const updateUser = (updatedData) => {
     const updatedUser = { ...user, ...updatedData };
     localStorage.setItem("user", JSON.stringify(updatedUser));
     setUser(updatedUser);
+    if (user?.id && user?.role) {
+      updateUserRequest(user.role, user.id, updatedData).catch((err) =>
+        console.warn("Could not save profile to the API:", err.userMessage || err.message),
+      );
+    }
   };
 
   const toggleThemeMode = () => {

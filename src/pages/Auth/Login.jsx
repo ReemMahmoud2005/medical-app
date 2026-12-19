@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
 import { useAuth } from "../../context/AuthContext";
 import BrandLogo from "../../components/Common/BrandLogo";
 import {
@@ -12,6 +13,7 @@ import {
   Alert,
   IconButton,
   InputAdornment,
+  CircularProgress,
 } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import {
@@ -28,13 +30,25 @@ const slideDown = keyframes`
   100% { opacity: 1; transform: translateY(0); }
 `;
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const Login = () => {
   const { login, language, mode, toggleThemeMode, toggleLanguage } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: { email: "", password: "" } });
+
+  // بيربط حقل RHF بـ MUI TextField (عشان الـ focus على أول خطأ يشتغل)
+  const reg = (name, rules) => {
+    const { ref, ...rest } = register(name, rules);
+    return { ...rest, inputRef: ref };
+  };
 
   const translations = {
     en: {
@@ -43,6 +57,9 @@ const Login = () => {
       emailLabel: "Email Address",
       passLabel: "Password",
       btn: "Sign In",
+      emailRequired: "Email is required",
+      emailInvalid: "Please enter a valid email address",
+      passRequired: "Password is required",
       hintTitle: "Quick Testing Accounts:",
       hintAdmin: "Admin: reemadmin111@gmail.com",
       hintPatient: "Patient: patient101@gmail.com (Password: 123456)",
@@ -53,6 +70,9 @@ const Login = () => {
       emailLabel: "البريد الإلكتروني",
       passLabel: "كلمة المرور",
       btn: "تسجيل الدخول",
+      emailRequired: "البريد الإلكتروني مطلوب",
+      emailInvalid: "من فضلك أدخلي بريداً إلكترونياً صحيحاً",
+      passRequired: "كلمة المرور مطلوبة",
       hintTitle: "حسابات سريعة للتجربة:",
       hintAdmin: "مدير النظام: reemadmin111@gmail.com",
       hintPatient: "مريض: patient101@gmail.com (كلمة المرور: 123456)",
@@ -61,22 +81,20 @@ const Login = () => {
 
   const t = translations[language];
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    setError("");
-
+  const onSubmit = async ({ email, password }) => {
+    setServerError("");
     try {
-      const loggedInUser = login(email, password);
+      const loggedInUser = await login(email.trim(), password);
 
       if (loggedInUser.role === "admin") {
         navigate("/admin-dashboard");
       } else if (loggedInUser.role === "doctor") {
         navigate("/doctor-dashboard");
-      } else if (loggedInUser.role === "patient") {
+      } else {
         navigate("/");
       }
     } catch (err) {
-      setError(err.message);
+      setServerError(err.message);
     }
   };
 
@@ -138,11 +156,11 @@ const Login = () => {
         <CardContent>
           <Box
             sx={{
-              textAlignment: "center",
               mb: 4,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
+              textAlign: "center",
             }}
           >
             <Box sx={{ mb: 2 }}>
@@ -159,24 +177,27 @@ const Login = () => {
             </Typography>
           </Box>
 
-          {error && (
+          {serverError && (
             <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
-              {error}
+              {serverError}
             </Alert>
           )}
 
-          <form onSubmit={handleLogin}>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <TextField
               fullWidth
               label={t.emailLabel}
               type="email"
               variant="outlined"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
               placeholder="example@domain.com"
               sx={{ mb: 2.5 }}
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ inputLabel: { shrink: true } }}
+              error={!!errors.email}
+              helperText={errors.email?.message}
+              {...reg("email", {
+                required: t.emailRequired,
+                pattern: { value: EMAIL_REGEX, message: t.emailInvalid },
+              })}
             />
 
             <TextField
@@ -184,24 +205,26 @@ const Login = () => {
               label={t.passLabel}
               type={showPassword ? "text" : "password"}
               variant="outlined"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••"
               sx={{ mb: 3 }}
-              InputLabelProps={{ shrink: true }}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      onClick={() => setShowPassword(!showPassword)}
-                      edge="end"
-                    >
-                      {showPassword ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
+              error={!!errors.password}
+              helperText={errors.password?.message}
+              slotProps={{
+                inputLabel: { shrink: true },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowPassword(!showPassword)}
+                        edge="end"
+                      >
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
               }}
+              {...reg("password", { required: t.passRequired })}
             />
 
             <Button
@@ -209,22 +232,22 @@ const Login = () => {
               type="submit"
               variant="contained"
               size="large"
+              disabled={isSubmitting}
               sx={{
                 py: 1.5,
                 fontSize: "16px",
                 boxShadow: "0 4px 12px rgba(2, 132, 199, 0.3)",
               }}
             >
-              {t.btn}
+              {isSubmitting ? <CircularProgress size={24} color="inherit" /> : t.btn}
             </Button>
           </form>
+
           <Typography
             variant="body2"
             sx={{ mt: 2, textAlign: "center", color: "text.secondary" }}
           >
-            {language === "ar"
-              ? "ليس لديك حساب؟ "
-              : "Don't have an account? "}
+            {language === "ar" ? "ليس لديك حساب؟ " : "Don't have an account? "}
             <Typography
               component="span"
               onClick={() => navigate("/register")}
@@ -239,6 +262,7 @@ const Login = () => {
               {language === "ar" ? "سجل الآن" : "Sign Up"}
             </Typography>
           </Typography>
+
           <Box
             sx={{
               mt: 4,

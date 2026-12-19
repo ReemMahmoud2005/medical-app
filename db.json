@@ -107,9 +107,7 @@
       "experience": "10 Years",
       "bio": "Experienced cardiologist specializing in heart diseases and preventive care.",
       "blocked": false,
-      "availableSlots": [
-        "2026-06-25 10:00 AM"
-      ]
+      "availableSlots": []
     },
     {
       "id": 2,
@@ -126,10 +124,7 @@
       "experience": "8 Years",
       "bio": "Dermatologist with extensive experience in skin and hair disorders.",
       "blocked": false,
-      "availableSlots": [
-        "2026-06-25 09:00 AM",
-        "2026-06-26 11:00 AM"
-      ]
+      "availableSlots": []
     },
     {
       "id": 3,
@@ -207,8 +202,7 @@
       "bio": "ENT specialist focused on diagnosing and treating ear, nose, and throat conditions for patients of all ages.",
       "blocked": false,
       "availableSlots": [
-        "2026-06-25 09:00 AM",
-        "2026-06-26 02:00 PM"
+        "2026-06-25 09:00 AM"
       ]
     },
     {
@@ -1142,6 +1136,17 @@
       "role": "patient",
       "phone": "01100000050",
       "blocked": false
+    },
+    {
+      "name": {
+        "en": "Reem",
+        "ar": "Reem"
+      },
+      "email": "reemelbassal6@gmail.com",
+      "password": "REEM2005",
+      "blocked": false,
+      "role": "patient",
+      "id": 151
     }
   ],
   "admins": [
@@ -2365,6 +2370,54 @@
         "color": "warning"
       },
       "id": 101
+    },
+    {
+      "doctorId": 1,
+      "patientId": 151,
+      "date": "2026-06-25",
+      "time": "10:00 AM",
+      "status": {
+        "en": "Scheduled",
+        "ar": "قيد الانتظار",
+        "color": "warning"
+      },
+      "id": 102
+    },
+    {
+      "doctorId": 2,
+      "patientId": 151,
+      "date": "2026-06-26",
+      "time": "11:00 AM",
+      "status": {
+        "en": "Scheduled",
+        "ar": "قيد الانتظار",
+        "color": "warning"
+      },
+      "id": 103
+    },
+    {
+      "doctorId": 2,
+      "patientId": 151,
+      "date": "2026-06-25",
+      "time": "09:00 AM",
+      "status": {
+        "en": "Scheduled",
+        "ar": "قيد الانتظار",
+        "color": "warning"
+      },
+      "id": 104
+    },
+    {
+      "doctorId": 6,
+      "patientId": 151,
+      "date": "2026-06-26",
+      "time": "02:00 PM",
+      "status": {
+        "en": "Scheduled",
+        "ar": "قيد الانتظار",
+        "color": "warning"
+      },
+      "id": 105
     }
   ]
 }
