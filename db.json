@@ -108,8 +108,7 @@
       "bio": "Experienced cardiologist specializing in heart diseases and preventive care.",
       "blocked": false,
       "availableSlots": [
-        "2026-06-25 10:00 AM",
-        "2026-06-25 12:00 PM"
+        "2026-06-25 10:00 AM"
       ]
     },
     {
@@ -2354,6 +2353,18 @@
         "ar": "قيد الانتظار",
         "color": "warning"
       }
+    },
+    {
+      "doctorId": 1,
+      "patientId": 151,
+      "date": "2026-06-25",
+      "time": "12:00 PM",
+      "status": {
+        "en": "Scheduled",
+        "ar": "قيد الانتظار",
+        "color": "warning"
+      },
+      "id": 101
     }
   ]
 }
