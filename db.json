@@ -2389,9 +2389,9 @@
       "date": "2026-06-26",
       "time": "11:00 AM",
       "status": {
-        "en": "Scheduled",
-        "ar": "قيد الانتظار",
-        "color": "warning"
+        "en": "Completed",
+        "ar": "مكتمل",
+        "color": "success"
       },
       "id": 103
     },
@@ -2401,9 +2401,9 @@
       "date": "2026-06-25",
       "time": "09:00 AM",
       "status": {
-        "en": "Scheduled",
-        "ar": "قيد الانتظار",
-        "color": "warning"
+        "en": "Completed",
+        "ar": "مكتمل",
+        "color": "success"
       },
       "id": 104
     },
