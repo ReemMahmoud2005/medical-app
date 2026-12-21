@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { specialties, doctors, patients, admins } from "../../utils/data.js";
+import { getUser, findUserByEmail } from "../../api/users";
+import useDoctorsStore from "../../store/useDoctorsStore";
 import {
   Container,
-  Grid,
   Box,
   Typography,
   TextField,
@@ -17,7 +17,6 @@ import {
   MenuItem,
   Chip,
   Divider,
-  useTheme,
 } from "@mui/material";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
@@ -35,7 +34,13 @@ const translations = {
     subtitle: "Update your personal credentials and security settings below.",
     fullName: "Full Name",
     emailAddress: "Email Address",
-    password: "Account Password",
+    password: "New Password",
+    passwordHint: "Leave empty to keep your current password",
+    passwordShort: "Password must be at least 6 characters",
+    emailTaken: "This email is used by another account",
+    required: "Name and a valid email are required",
+    years: "Years",
+    egp: "EGP",
     saveChanges: "Save Profile Configurations",
     successMessage: "Your profile information has been safely updated!",
     doctor: "Medical Doctor",
@@ -48,7 +53,7 @@ const translations = {
     fees: "Consultation Fees",
     availableSlots: "Available Time Slots",
     addSlot: "Add Time Slot",
-    slotPlaceholder: "e.g., 2026-07-10 10:00 AM",
+    slotPlaceholder: "Date and time",
 
     patientSettings: "Patient Personal Information",
     phone: "Phone Number",
@@ -63,7 +68,13 @@ const translations = {
     subtitle: "قم بتحديث بياناتك الشخصية وإعدادات الأمان الخاصة بحسابك.",
     fullName: "الاسم بالكامل",
     emailAddress: "البريد الإلكتروني المعتمد",
-    password: "كلمة مرور الحساب",
+    password: "كلمة مرور جديدة",
+    passwordHint: "سيبها فاضية لو مش عايز تغيّرها",
+    passwordShort: "كلمة المرور لازم تكون 6 حروف على الأقل",
+    emailTaken: "البريد ده مستخدم في حساب تاني",
+    required: "الاسم وبريد صحيح مطلوبين",
+    years: "سنة",
+    egp: "جنيه",
     saveChanges: "حفظ التغييرات الجديدة",
     successMessage: "تم تحديث بيانات ملفك الشخصي وأمان حسابك بنجاح!",
     doctor: "طبيب ممارس",
@@ -76,7 +87,7 @@ const translations = {
     fees: "قيمة الكشف",
     availableSlots: "المواعيد المتاحة",
     addSlot: "إضافة موعد جديد",
-    slotPlaceholder: "مثال: 2026-07-10 10:00 ص",
+    slotPlaceholder: "التاريخ والوقت",
 
     patientSettings: "المعلومات الشخصية للمريض",
     phone: "رقم الهاتف",
@@ -88,88 +99,78 @@ const translations = {
   },
 };
 
+const ADMIN_LEVELS = ["Super Admin", "System Admin", "Support Admin"];
+
+/* "2026-07-10T14:30" -> "2026-07-10 02:30 PM" (نفس شكل المواعيد في الـ API) */
+const toSlot = (value) => {
+  const [date, time] = value.split("T");
+  const [h, m] = time.split(":").map(Number);
+  const hh = String(h % 12 || 12).padStart(2, "0");
+  return `${date} ${hh}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
 const ProfileEdit = () => {
-  const { user, language } = useAuth();
-  const theme = useTheme();
+  const { user, language, updateUser } = useAuth();
   const t = translations[language];
-  const isRtl = language === "ar";
+  const { specialties, fetchDirectory } = useDoctorsStore();
+  const userRole = user?.role;
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
-  const [userRole, setUserRole] = useState("");
+  const [fetching, setFetching] = useState(true);
 
   const [newSlot, setNewSlot] = useState("");
   const [availableSlots, setAvailableSlots] = useState([]);
-
   const [phone, setPhone] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
-
-  const [adminLevel, setAdminLevel] = useState("Super Admin");
+  const [adminLevel, setAdminLevel] = useState(ADMIN_LEVELS[0]);
 
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     password: "",
-    specialty: "",
+    specialtyId: "",
     experience: "",
     fees: "",
   });
 
+  const nameIn = (name) =>
+    typeof name === "object" ? name?.[language] || name?.en || name?.ar : name;
+
+  const fill = (data) => {
+    setCurrentUser(data);
+    setFormData({
+      name: nameIn(data.name) || "",
+      email: data.email || "",
+      password: "",
+      specialtyId: data.specialtyId || "",
+      experience: parseInt(data.experience, 10) || "",
+      fees: data.fees ?? "",
+    });
+    setAvailableSlots(data.availableSlots || []);
+    setPhone(data.phone || "");
+    setDateOfBirth(data.dateOfBirth || "");
+    setAdminLevel(ADMIN_LEVELS.includes(data.adminLevel) ? data.adminLevel : ADMIN_LEVELS[0]);
+  };
+
   useEffect(() => {
-    const loadUserData = () => {
-      let foundUser = null;
-      let role = "";
+    fetchDirectory();
+  }, [fetchDirectory]);
 
-      foundUser = patients.find((p) => p.id === user?.id);
-      if (foundUser) {
-        role = "patient";
-        setPhone(foundUser.phone || "");
-        setDateOfBirth(foundUser.dateOfBirth || "");
-      }
-
-      if (!foundUser) {
-        foundUser = doctors.find((d) => d.id === user?.id);
-        if (foundUser) {
-          role = "doctor";
-          setAvailableSlots(foundUser.availableSlots || []);
-          setFormData((prev) => ({
-            ...prev,
-            specialty: foundUser.specialty || "",
-            experience: foundUser.experience || "",
-            fees: foundUser.fees || "",
-          }));
-        }
-      }
-
-      if (!foundUser) {
-        foundUser = admins.find((a) => a.id === user?.id);
-        if (foundUser) {
-          role = "admin";
-          setAdminLevel(foundUser.adminLevel || "Super Admin");
-        }
-      }
-
-      if (foundUser) {
-        setCurrentUser(foundUser);
-        setUserRole(role);
-        const name =
-          typeof foundUser.name === "object"
-            ? foundUser.name[language] || foundUser.name.en || foundUser.name.ar
-            : foundUser.name;
-        setFormData((prev) => ({
-          ...prev,
-          name: name || "",
-          email: foundUser.email || "",
-          password: foundUser.password || "",
-        }));
-      }
+  useEffect(() => {
+    let active = true;
+    setFetching(true);
+    getUser(user.role, user.id)
+      .then((data) => active && fill(data))
+      .catch((err) => active && setError(err.userMessage || err.message))
+      .finally(() => active && setFetching(false));
+    return () => {
+      active = false;
     };
-
-    loadUserData();
-  }, [user, language]);
+  }, [user.id, user.role, language]);
 
   const handleChange = (e) => {
     setFormData({
@@ -179,53 +180,69 @@ const ProfileEdit = () => {
   };
 
   const handleAddSlot = () => {
-    if (newSlot.trim()) {
-      setAvailableSlots([...availableSlots, newSlot.trim()]);
-      setNewSlot("");
-    }
+    if (!newSlot) return;
+    const slot = toSlot(newSlot);
+    if (!availableSlots.includes(slot)) setAvailableSlots([...availableSlots, slot]);
+    setNewSlot("");
   };
 
   const handleRemoveSlot = (index) => {
-    const updatedSlots = availableSlots.filter((_, i) => i !== index);
-    setAvailableSlots(updatedSlots);
+    setAvailableSlots(availableSlots.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
+    setSuccess(false);
 
+    const name = formData.name.trim();
+    const email = formData.email.trim().toLowerCase();
+    if (!name || !/^\S+@\S+\.\S+$/.test(email)) return setError(t.required);
+    if (formData.password && formData.password.length < 6) return setError(t.passwordShort);
+
+    setLoading(true);
     try {
-      if (!currentUser) {
-        setError("User not found");
+      const other = await findUserByEmail(email);
+      if (other && !(other.role === userRole && other.id === user.id)) {
+        setError(t.emailTaken);
         return;
       }
 
-      if (typeof currentUser.name === "object") {
-        currentUser.name[language] = formData.name;
-      } else {
-        currentUser.name = formData.name;
-      }
-      currentUser.email = formData.email;
-      currentUser.password = formData.password;
+      const changes = {
+        name:
+          typeof currentUser.name === "object"
+            ? { ...currentUser.name, [language]: name }
+            : name,
+        email,
+      };
+      if (formData.password) changes.password = formData.password;
 
       if (userRole === "doctor") {
-        currentUser.specialty = formData.specialty;
-        currentUser.experience = formData.experience;
-        currentUser.fees = formData.fees;
-        currentUser.availableSlots = availableSlots;
+        /* نقرا أحدث نسخة عشان مانرجّعش موعد اتحجز وإنتي بتعدّلي */
+        const fresh = await getUser(userRole, user.id);
+        const before = currentUser.availableSlots || [];
+        const removed = before.filter((s) => !availableSlots.includes(s));
+        const added = availableSlots.filter((s) => !before.includes(s));
+        changes.availableSlots = [
+          ...(fresh.availableSlots || []).filter((s) => !removed.includes(s)),
+          ...added,
+        ];
+        changes.specialtyId = formData.specialtyId ? Number(formData.specialtyId) : null;
+        changes.experience = formData.experience ? `${formData.experience} Years` : "";
+        changes.fees = Number(formData.fees) || 0;
       } else if (userRole === "patient") {
-        currentUser.phone = phone;
-        currentUser.dateOfBirth = dateOfBirth;
-      } else if (userRole === "admin") {
-        currentUser.adminLevel = adminLevel;
+        changes.phone = phone;
+        changes.dateOfBirth = dateOfBirth;
+      } else {
+        changes.adminLevel = adminLevel;
       }
 
+      fill(await updateUser(changes));
+      if (userRole === "doctor") fetchDirectory({ force: true });
       setSuccess(true);
       setTimeout(() => setSuccess(false), 2500);
     } catch (err) {
-      setError("An error occurred while updating profile");
-      console.error(err);
+      setError(err.userMessage || err.message);
     } finally {
       setLoading(false);
     }
@@ -233,22 +250,22 @@ const ProfileEdit = () => {
 
   const getSpecialtyName = (specId) => {
     const spec = specialties.find((s) => s.id === specId);
-    if (!spec) return "";
-    return language === "ar" ? spec.name.ar : spec.name.en;
+    return spec?.name?.[language] || "";
   };
 
-  const getInitialName = () => {
-    if (!currentUser?.name) return "";
-    return typeof currentUser.name === "object"
-      ? currentUser.name[language] || currentUser.name.en || currentUser.name.ar
-      : currentUser.name;
-  };
+  if (fetching) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", py: 10 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
 
   if (!currentUser) {
     return (
       <Container maxWidth="sm" sx={{ mt: 6 }}>
         <Alert severity="error" sx={{ borderRadius: 3 }}>
-          {language === "ar" ? "لم يتم العثور على المستخدم" : "User not found"}
+          {error || (language === "ar" ? "لم يتم العثور على المستخدم" : "User not found")}
         </Alert>
       </Container>
     );
@@ -372,9 +389,9 @@ const ProfileEdit = () => {
           )}
 
           <Box component="form" onSubmit={handleSubmit} noValidate>
-            <Grid container spacing={2}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
               {/* الحقول الأساسية */}
-              <Grid item xs={12}>
+              <Box sx={{ gridColumn: "1 / -1" }}>
                 <TextField
                   fullWidth
                   label={t.fullName}
@@ -390,9 +407,9 @@ const ProfileEdit = () => {
                     ),
                   }}
                 />
-              </Grid>
+              </Box>
 
-              <Grid item xs={12}>
+              <Box sx={{ gridColumn: "1 / -1" }}>
                 <TextField
                   fullWidth
                   label={t.emailAddress}
@@ -409,9 +426,9 @@ const ProfileEdit = () => {
                     ),
                   }}
                 />
-              </Grid>
+              </Box>
 
-              <Grid item xs={12}>
+              <Box sx={{ gridColumn: "1 / -1" }}>
                 <TextField
                   fullWidth
                   label={t.password}
@@ -419,7 +436,8 @@ const ProfileEdit = () => {
                   type={showPassword ? "text" : "password"}
                   value={formData.password}
                   onChange={handleChange}
-                  required
+                  helperText={t.passwordHint}
+                  autoComplete="new-password"
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -438,11 +456,11 @@ const ProfileEdit = () => {
                     ),
                   }}
                 />
-              </Grid>
+              </Box>
 
               {userRole === "doctor" && (
                 <>
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <Divider sx={{ my: 1 }}>
                       <Chip
                         icon={<MedicalServicesIcon />}
@@ -451,15 +469,15 @@ const ProfileEdit = () => {
                         sx={{ fontWeight: 700 }}
                       />
                     </Divider>
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12} sm={6}>
+                  <Box>
                     <TextField
                       fullWidth
                       select
                       label={t.specialty}
-                      name="specialty"
-                      value={formData.specialty}
+                      name="specialtyId"
+                      value={specialties.length ? formData.specialtyId : ""}
                       onChange={handleChange}
                     >
                       {specialties.map((spec) => (
@@ -468,9 +486,9 @@ const ProfileEdit = () => {
                         </MenuItem>
                       ))}
                     </TextField>
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12} sm={6}>
+                  <Box>
                     <TextField
                       fullWidth
                       label={t.experience}
@@ -481,14 +499,14 @@ const ProfileEdit = () => {
                       InputProps={{
                         endAdornment: (
                           <InputAdornment position="end">
-                            {t.years || "Years"}
+                            {t.years}
                           </InputAdornment>
                         ),
                       }}
                     />
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <TextField
                       fullWidth
                       label={t.fees}
@@ -499,14 +517,14 @@ const ProfileEdit = () => {
                       InputProps={{
                         endAdornment: (
                           <InputAdornment position="end">
-                            {t.egp || "EGP"}
+                            {t.egp}
                           </InputAdornment>
                         ),
                       }}
                     />
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <Typography
                       variant="subtitle2"
                       sx={{ fontWeight: 600, mb: 1 }}
@@ -517,7 +535,8 @@ const ProfileEdit = () => {
                       <TextField
                         fullWidth
                         size="small"
-                        placeholder={t.slotPlaceholder}
+                        type="datetime-local"
+                        inputProps={{ "aria-label": t.slotPlaceholder }}
                         value={newSlot}
                         onChange={(e) => setNewSlot(e.target.value)}
                       />
@@ -542,13 +561,13 @@ const ProfileEdit = () => {
                         />
                       ))}
                     </Box>
-                  </Grid>
+                  </Box>
                 </>
               )}
 
               {userRole === "patient" && (
                 <>
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <Divider sx={{ my: 1 }}>
                       <Chip
                         icon={<PersonIcon />}
@@ -557,18 +576,18 @@ const ProfileEdit = () => {
                         sx={{ fontWeight: 700 }}
                       />
                     </Divider>
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12} sm={6}>
+                  <Box>
                     <TextField
                       fullWidth
                       label={t.phone}
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                     />
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12} sm={6}>
+                  <Box>
                     <TextField
                       fullWidth
                       label={t.dateOfBirth}
@@ -577,12 +596,12 @@ const ProfileEdit = () => {
                       onChange={(e) => setDateOfBirth(e.target.value)}
                       InputLabelProps={{ shrink: true }}
                     />
-                  </Grid>
+                  </Box>
                 </>
               )}
               {userRole === "admin" && (
                 <>
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <Divider sx={{ my: 1 }}>
                       <Chip
                         icon={<PersonIcon />}
@@ -591,9 +610,9 @@ const ProfileEdit = () => {
                         sx={{ fontWeight: 700 }}
                       />
                     </Divider>
-                  </Grid>
+                  </Box>
 
-                  <Grid item xs={12}>
+                  <Box sx={{ gridColumn: "1 / -1" }}>
                     <TextField
                       fullWidth
                       select
@@ -601,16 +620,16 @@ const ProfileEdit = () => {
                       value={adminLevel}
                       onChange={(e) => setAdminLevel(e.target.value)}
                     >
-                      {t.adminLevels.map((level) => (
+                      {ADMIN_LEVELS.map((level, i) => (
                         <MenuItem key={level} value={level}>
-                          {level}
+                          {t.adminLevels[i]}
                         </MenuItem>
                       ))}
                     </TextField>
-                  </Grid>
+                  </Box>
                 </>
               )}
-            </Grid>
+            </Box>
 
             <Button
               type="submit"

@@ -1,8 +1,17 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 
 const ProtectedRoute = ({ allowedRoles }) => {
-  const { isAuthenticated, userRole } = useAuth();
+  const { isAuthenticated, userRole, loading, refreshUser } = useAuth();
+  const { pathname } = useLocation();
+
+  /* مع كل صفحة محمية: لو الأدمن حظر الحساب يتعمله خروج */
+  useEffect(() => {
+    refreshUser();
+  }, [pathname, refreshUser]);
+
+  if (loading) return null; // عشان الـ refresh مايرميش المستخدم على /login
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;

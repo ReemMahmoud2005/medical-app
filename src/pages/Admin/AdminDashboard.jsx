@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { doctors, patients, admins, specialties, appointments } from "../../utils/data.js";
+import { getAllUsers, updateUserRequest } from "../../api/users";
+import { getAppointments } from "../../api/appointments";
+import useDoctorsStore from "../../store/useDoctorsStore";
 import {
   Typography,
   Table,
@@ -53,16 +55,16 @@ const AdminDashboard = () => {
   const navigate = useNavigate();
   const { language, user } = useAuth();
 
+  const { specialties, doctors, fetchDirectory } = useDoctorsStore();
   const [users, setUsers] = useState([]);
-  const [filteredUsers, setFilteredUsers] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [busyKey, setBusyKey] = useState(null);
   const [currentTab, setCurrentTab] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
-  const [currentAdmin, setCurrentAdmin] = useState(null);
-  const [selectedUserDetails, setSelectedUserDetails] = useState(null);
 
   const t = {
     en: {
@@ -188,71 +190,30 @@ const AdminDashboard = () => {
   };
 
   useEffect(() => {
-    const loadUsers = () => {
-      try {
-        setLoading(true);
-
-        const allUsers = [
-          ...doctors.map((d) => ({ ...d, role: "doctor" })),
-          ...patients.map((p) => ({ ...p, role: "patient" })),
-          ...admins.map((a) => ({ ...a, role: "admin" })),
-        ];
-
+    let active = true;
+    fetchDirectory({ force: true });
+    Promise.all([getAllUsers(), getAppointments()])
+      .then(([allUsers, apps]) => {
+        if (!active) return;
         setUsers(allUsers);
-        setFilteredUsers(allUsers);
-
-        if (user?.email) {
-          const adminUser = admins.find((a) => a.email === user.email);
-          if (adminUser) {
-            setCurrentAdmin(adminUser);
-          } else {
-            setCurrentAdmin(admins[0]);
-          }
-        } else {
-          setCurrentAdmin(admins[0]);
-        }
-
-        setError(null);
-      } catch (err) {
-        setError(t.errorAction);
-        console.error("Error loading users:", err);
-      } finally {
-        setLoading(false);
-      }
+        setAppointments(apps);
+      })
+      .catch((err) => active && setError(err.userMessage || err.message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
     };
+  }, [fetchDirectory]);
 
-    loadUsers();
-  }, [t.errorAction, user?.email]);
-
-  useEffect(() => {
-    let result = users;
-
+  const filteredUsers = useMemo(() => {
     const roles = ["all", "doctor", "patient", "admin"];
-    if (currentTab !== 0) {
-      result = result.filter((u) => u.role === roles[currentTab]);
-    }
-
-    if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase().trim();
-      result = result.filter((u) => {
-        let userName;
-        if (typeof u.name === "string") {
-          userName = u.name;
-        } else if (u.name && typeof u.name === "object") {
-          userName = u.name.en || u.name.ar || "";
-        } else {
-          userName = "";
-        }
-
-        const email = u.email || "";
-        return (
-          userName.toLowerCase().includes(term) ||
-          email.toLowerCase().includes(term)
-        );
-      });
-    }
-
-    setFilteredUsers(result);
+    const term = searchTerm.toLowerCase().trim();
+    return users.filter((u) => {
+      if (currentTab !== 0 && u.role !== roles[currentTab]) return false;
+      if (!term) return true;
+      const names = typeof u.name === "object" ? [u.name?.en, u.name?.ar] : [u.name];
+      return [...names, u.email].some((v) => v?.toLowerCase().includes(term));
+    });
   }, [users, currentTab, searchTerm]);
 
   const handleTabChange = (event, newValue) => {
@@ -260,26 +221,25 @@ const AdminDashboard = () => {
     setSearchTerm("");
   };
 
-  const toggleUserStatus = async (id) => {
+  const toggleUserStatus = async (target) => {
+    if (target.role === "admin") return;
+    const blocked = !target.blocked;
+    setBusyKey(`${target.role}-${target.id}`);
+    setError(null);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-
-      const updatedUsers = users.map((u) =>
-        u.id === id ? { ...u, blocked: !u.blocked } : u,
+      await updateUserRequest(target.role, target.id, { blocked });
+      setUsers((list) =>
+        list.map((u) =>
+          u.role === target.role && u.id === target.id ? { ...u, blocked } : u,
+        ),
       );
-
-      setUsers(updatedUsers);
-
-      const userUpdated = updatedUsers.find((u) => u.id === id);
-      setSuccessMessage(
-        userUpdated.blocked ? t.successBlock : t.successActivate,
-      );
-
+      if (target.role === "doctor") fetchDirectory({ force: true });
+      setSuccessMessage(blocked ? t.successBlock : t.successActivate);
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err) {
-      setError(t.errorAction);
-      setTimeout(() => setError(null), 3000);
-      console.error("Error toggling user status:", err);
+      setError(err.userMessage || t.errorAction);
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -309,13 +269,12 @@ const AdminDashboard = () => {
     if (!user || !user.name) return "";
     if (typeof user.name === "string") return user.name;
     if (typeof user.name === "object") {
-      return user.name.en || user.name.ar || "";
+      return user.name[language] || user.name.en || user.name.ar || "";
     }
     return "";
   };
 
   const handleViewUserDetails = (user) => {
-    setSelectedUserDetails(user);
     setSelectedUser(user);
   };
 
@@ -335,7 +294,7 @@ const AdminDashboard = () => {
   }
 
   const isRtl = language === "ar";
-  const adminName = currentAdmin?.name || "Admin";
+  const adminName = user?.name || "Admin";
 
   const navItems = [
     { key: 0, label: t.all, icon: <DashboardIcon />, onClick: () => handleTabChange(null, 0) },
@@ -380,7 +339,7 @@ const AdminDashboard = () => {
           )}
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Avatar src={currentAdmin?.image} sx={{ width: 42, height: 42, bgcolor: "#30343f" }}>
+          <Avatar src={user?.image} sx={{ width: 42, height: 42, bgcolor: "#30343f" }}>
             {adminName.charAt(0)}
           </Avatar>
           <Box sx={{ display: { xs: "none", sm: "block" } }}>
@@ -423,8 +382,8 @@ const AdminDashboard = () => {
               background: "linear-gradient(135deg,#30343f,#4b5263)",
             }}
           >
-            {currentAdmin?.image ? (
-              <Box component="img" src={currentAdmin.image} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 3 }} />
+            {user?.image ? (
+              <Box component="img" src={user.image} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 3 }} />
             ) : (
               adminName.charAt(0)
             )}
@@ -489,7 +448,9 @@ const AdminDashboard = () => {
         {filteredUsers.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 6 }}>
             <Typography color="text.secondary">
-              {searchTerm ? "No users match your search" : "No users in this category"}
+              {searchTerm
+                ? isRtl ? "لا توجد حسابات مطابقة للبحث" : "No users match your search"
+                : isRtl ? "لا توجد حسابات في هذا القسم" : "No users in this category"}
             </Typography>
           </Box>
         ) : (
@@ -544,7 +505,8 @@ const AdminDashboard = () => {
                           variant="contained"
                           color={u.blocked ? "success" : "error"}
                           size="small"
-                          onClick={() => toggleUserStatus(u.id)}
+                          disabled={busyKey === `${u.role}-${u.id}`}
+                          onClick={() => toggleUserStatus(u)}
                           sx={{ minWidth: 80, fontSize: "0.7rem" }}
                         >
                           {u.blocked ? t.btnActivate : t.btnBlock}
@@ -566,7 +528,7 @@ const AdminDashboard = () => {
                       }}
                       sx={{ minWidth: 70, fontSize: "0.7rem", borderColor: "divider" }}
                     >
-                      {u.role === "admin" ? "-" : "View"}
+                      {u.role === "admin" ? "-" : isRtl ? "عرض" : "View"}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -577,7 +539,7 @@ const AdminDashboard = () => {
 
         <Box sx={{ mt: 2, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            {filteredUsers.length} of {users.length} users
+            {filteredUsers.length} {isRtl ? "من" : "of"} {users.length} {isRtl ? "حساب" : "users"}
           </Typography>
           <Box sx={{ display: "flex", gap: 1 }}>
             <Chip label={`🟢 ${stats.active} ${t.active}`} color="success" size="small" variant="outlined" />
@@ -732,7 +694,7 @@ const AdminDashboard = () => {
                 startIcon={<ArrowForwardIcon />}
                 onClick={() => {
                   setSelectedUser(null);
-                  navigate("/patient-dashboard");
+                  navigate(`/patient/${selectedUser.id}`);
                 }}
                 sx={{ mt: 2, fontWeight: 700, borderRadius: 2 }}
               >

@@ -235,7 +235,7 @@
 //         <Button
 //           variant="contained"
 //           startIcon={isRtl ? <ArrowForwardIcon /> : <ArrowBackIcon />}
-//           onClick={() => navigate("/search")}
+//           onClick={() => navigate(user?.role === "doctor" ? "/" : "/search")}
 //           sx={{ borderRadius: 2.5, fontWeight: 700 }}
 //         >
 //           {t.backBtn}
@@ -275,7 +275,7 @@
 //         >
 //           <Button
 //             variant="text"
-//             onClick={() => navigate("/search")}
+//             onClick={() => navigate(user?.role === "doctor" ? "/" : "/search")}
 //             startIcon={isRtl ? <ArrowForwardIcon /> : <ArrowBackIcon />}
 //             sx={{
 //               fontWeight: 700,
@@ -819,6 +819,12 @@ const DoctorProfile = () => {
 
     try {
       const fresh = await getDoctor(doctor.id);
+      if (fresh.blocked) {
+        setActionError(
+          isRtl ? "هذا الطبيب غير متاح للحجز حالياً" : "This doctor is not available for booking",
+        );
+        return;
+      }
       if (!fresh.availableSlots?.includes(selectedSlot)) {
         setDoctor(fresh);
         setSelectedSlot("");
@@ -907,7 +913,7 @@ const DoctorProfile = () => {
           <Button
             variant="contained"
             startIcon={isRtl ? <ArrowForwardIcon /> : <ArrowBackIcon />}
-            onClick={() => navigate("/search")}
+            onClick={() => navigate(user?.role === "doctor" ? "/" : "/search")}
             sx={{ borderRadius: 2.5, fontWeight: 700 }}
           >
             {t.backBtn}
@@ -948,7 +954,7 @@ const DoctorProfile = () => {
       <Container maxWidth="md">
         <Button
           variant="text"
-          onClick={() => navigate("/search")}
+          onClick={() => navigate(user?.role === "doctor" ? "/" : "/search")}
           startIcon={isRtl ? <ArrowForwardIcon /> : <ArrowBackIcon />}
           sx={{
             fontWeight: 700,

@@ -27,9 +27,12 @@ const AppRoutes = () => {
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
 
+        <Route element={<ProtectedRoute allowedRoles={["patient", "doctor", "admin"]} />}>
+          <Route path="/doctor/:id" element={<DoctorProfile />} />
+        </Route>
+
         <Route element={<ProtectedRoute allowedRoles={["patient", "admin"]} />}>
           <Route path="/search" element={<DoctorSearch />} />
-          <Route path="/doctor/:id" element={<DoctorProfile />} />
           <Route path="/patient/:id" element={<PatientDashboard />} />
           <Route path="/patient-dashboard" element={<PatientDashboard />} />
           <Route path="/profile" element={<ProfileEdit />} />

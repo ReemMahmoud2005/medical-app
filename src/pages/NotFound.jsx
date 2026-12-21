@@ -14,7 +14,6 @@ import {
 } from "@mui/icons-material";
 
 import { useAuth } from "../context/AuthContext";
-import { doctors, patients, admins } from "../utils/data";
 
 const translations = {
   en: {
@@ -41,22 +40,7 @@ const NotFound = () => {
 
   const getUserDashboard = () => {
     if (!user) return "/login";
-
-    const isDoctor = doctors.find(
-      (d) => d.id === user.id || d.email === user.email,
-    );
-    const isPatient = patients.find(
-      (p) => p.id === user.id || p.email === user.email,
-    );
-    const isAdmin = admins.find(
-      (a) => a.id === user.id || a.email === user.email,
-    );
-
-    if (isDoctor) return "/doctor-dashboard";
-    if (isPatient) return "/patient-dashboard";
-    if (isAdmin) return "/admin-dashboard";
-
-    return "/login";
+    return `/${user.role}-dashboard`;
   };
 
   const handleRedirect = () => {

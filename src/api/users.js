@@ -40,6 +40,14 @@ export const updateUserRequest = async (role, id, data) => {
   return (await client.patch(`/${collection}/${id}`, data)).data;
 };
 
+const collectionOf = (role) =>
+  COLLECTIONS.find((c) => c.role === role)?.name || "patients";
+
+export const getUser = async (role, id) => ({
+  ...(await client.get(`/${collectionOf(role)}/${id}`)).data,
+  role,
+});
+
 export const getAllUsers = async () => {
   const [doctors, patients, admins] = await Promise.all(
     COLLECTIONS.map(({ name }) => client.get(`/${name}`).then((r) => r.data)),

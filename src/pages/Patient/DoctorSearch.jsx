@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import useDebounce from "../../hooks/useDebounce";
 import useDoctorsStore from "../../store/useDoctorsStore";
@@ -66,7 +66,8 @@ const DoctorSearch = () => {
     useDoctorsStore();
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [specialty, setSpecialty] = useState("All");
+  const { state } = useLocation(); // التخصص اللي جاي من الهوم
+  const [specialty, setSpecialty] = useState(state?.specialtyId || "All");
   const debouncedSearchTerm = useDebounce(searchTerm, 400);
 
   useEffect(() => {

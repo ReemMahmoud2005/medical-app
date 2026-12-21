@@ -113,7 +113,7 @@
       "id": 2,
       "name": {
         "en": "Dr. Rahma Mohamed",
-        "ar": "د. رحمة محمد"
+        "ar": "د. رحمة مصطفى"
       },
       "email": "rahma.mohamed.doctor@gmail.com",
       "role": "doctor",
@@ -1144,7 +1144,7 @@
       },
       "email": "reemelbassal6@gmail.com",
       "password": "REEM2005",
-      "blocked": false,
+      "blocked": true,
       "role": "patient",
       "id": 151
     }

@@ -1,5 +1,5 @@
-import { createContext, useState, useEffect, useContext } from "react";
-import { loginRequest, updateUserRequest } from "../api/users";
+import { createContext, useState, useEffect, useContext, useCallback } from "react";
+import { loginRequest, updateUserRequest, getUser } from "../api/users";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import rtlPlugin from "stylis-plugin-rtl";
 import { CacheProvider } from "@emotion/react";
@@ -7,6 +7,9 @@ import createCache from "@emotion/cache";
 import { prefixer } from "stylis";
 
 const AuthContext = createContext(null);
+
+/* مبنخزنش الباسورد في localStorage */
+const withoutPassword = ({ password: _password, ...rest }) => rest;
 
 const cacheRtl = createCache({
   key: "muirtl",
@@ -53,9 +56,10 @@ export const AuthProvider = ({ children }) => {
       const foundUser = await loginRequest(email, password);
       if (foundUser.blocked) throw new Error("BLOCKED");
 
-      localStorage.setItem("user", JSON.stringify(foundUser));
-      setUser(foundUser);
-      return foundUser;
+      const safeUser = withoutPassword(foundUser);
+      localStorage.setItem("user", JSON.stringify(safeUser));
+      setUser(safeUser);
+      return safeUser;
     } catch (err) {
       throw new Error(
         messages[err.message] ||
@@ -72,17 +76,38 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
-  /** بيحدّث المستخدم محلياً، وبيحفظ التعديل في الـ API (best-effort) */
-  const updateUser = (updatedData) => {
-    const updatedUser = { ...user, ...updatedData };
+  /** بيحفظ في الـ API الأول، ولو نجح بيحدّث المستخدم محلياً. بيرمي error لو فشل */
+  const updateUser = async (changes) => {
+    const saved = await updateUserRequest(user.role, user.id, changes);
+    const updatedUser = withoutPassword({ ...user, ...saved, role: user.role });
     localStorage.setItem("user", JSON.stringify(updatedUser));
     setUser(updatedUser);
-    if (user?.id && user?.role) {
-      updateUserRequest(user.role, user.id, updatedData).catch((err) =>
-        console.warn("Could not save profile to the API:", err.userMessage || err.message),
-      );
-    }
+    return updatedUser;
   };
+
+  /** بيتأكد إن الحساب المسجّل لسه موجود ومش محظور */
+  const refreshUser = useCallback(async () => {
+    const saved = JSON.parse(localStorage.getItem("user") || "null");
+    if (!saved?.id || !saved?.role) return;
+    try {
+      const fresh = await getUser(saved.role, saved.id);
+      if (localStorage.getItem("user") === null) return; // عمل logout أثناء الطلب
+      if (fresh.blocked) {
+        localStorage.removeItem("user");
+        setUser(null);
+        return;
+      }
+      const next = withoutPassword(fresh);
+      localStorage.setItem("user", JSON.stringify(next));
+      setUser(next);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        localStorage.removeItem("user");
+        setUser(null);
+      }
+      // السيرفر واقع: سيب الجلسة زي ما هي
+    }
+  }, []);
 
   const toggleThemeMode = () => {
     const newMode = mode === "light" ? "dark" : "light";
@@ -137,6 +162,7 @@ export const AuthProvider = ({ children }) => {
         login,
         logout,
         updateUser,
+        refreshUser,
         loading,
         mode,
         language,

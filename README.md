@@ -1,16 +1,61 @@
-# React + Vite
+# MediBook
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A medical appointment booking web app, built as an ITI Menofia (OS46) project. It supports Arabic and English (RTL/LTR) and light and dark themes.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+**Patients**
+- Search doctors and filter by specialty
+- View a doctor’s profile and book an available time slot
+- Follow appointments from a personal dashboard
 
-## React Compiler
+**Doctors**
+- Dashboard for appointments
+- Edit profile, fees, specialty and available slots
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Admins**
+- View all accounts
+- Block and unblock patients and doctors
 
-## Expanding the ESLint configuration
+## Tech stack
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+React, Vite, Material UI, React Router, Zustand, Axios, React Hook Form and json-server.
+
+## Getting started
+
+```bash
+npm install
+```
+
+Start the API (port 3001):
+
+```bash
+npx json-server@0.17 --watch db.json --port 3001
+```
+
+Start the app in a second terminal:
+
+```bash
+npm run dev
+```
+
+Then open http://localhost:5173.
+
+To use a different API address, set `VITE_API_URL` in a `.env` file.
+
+## Project structure
+
+```
+src/
+  api/          API requests
+  components/   Shared UI
+  context/      Auth, theme and language
+  pages/        App screens
+  routes/       Routes and role protection
+  store/        Zustand stores
+  utils/        Helpers
+```
+
+## Limitations
+
+This is a training project. Authentication and permissions are checked in the frontend only, and json-server stores passwords as plain text. Don’t use real personal data or real passwords.
